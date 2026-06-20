@@ -16,6 +16,7 @@ import com.indianservers.parentbustracker.domain.tracking.LiveTrackingEvent
 import com.indianservers.parentbustracker.domain.tracking.TrackingTransportMode
 import com.indianservers.parentbustracker.domain.usecase.BuildTripStatusUseCase
 import com.indianservers.parentbustracker.domain.usecase.BuildSafetyAlertUseCase
+import com.indianservers.parentbustracker.domain.usecase.BuildStopApproachInfoUseCase
 import com.indianservers.parentbustracker.domain.usecase.GetAppSettingsUseCase
 import com.indianservers.parentbustracker.domain.usecase.GetBusRouteConfigUseCase
 import com.indianservers.parentbustracker.domain.usecase.GetLatestBusLocationUseCase
@@ -72,6 +73,7 @@ class HomeViewModelTest {
             getLatestBusLocationUseCase = GetLatestBusLocationUseCase(locationRepository),
             observeLiveBusLocationUseCase = ObserveLiveBusLocationUseCase(FakeLiveTrackingClient()),
             buildTripStatusUseCase = BuildTripStatusUseCase(),
+            buildStopApproachInfoUseCase = BuildStopApproachInfoUseCase(),
             getBusRouteConfigUseCase = GetBusRouteConfigUseCase(routeRepository),
             buildSafetyAlertUseCase = BuildSafetyAlertUseCase(),
             shouldNotifyAlertUseCase = ShouldNotifyAlertUseCase(),
@@ -106,6 +108,7 @@ class HomeViewModelTest {
             getLatestBusLocationUseCase = GetLatestBusLocationUseCase(locationRepository),
             observeLiveBusLocationUseCase = ObserveLiveBusLocationUseCase(FakeLiveTrackingClient()),
             buildTripStatusUseCase = BuildTripStatusUseCase(),
+            buildStopApproachInfoUseCase = BuildStopApproachInfoUseCase(),
             getBusRouteConfigUseCase = GetBusRouteConfigUseCase(routeRepository),
             buildSafetyAlertUseCase = BuildSafetyAlertUseCase(),
             shouldNotifyAlertUseCase = ShouldNotifyAlertUseCase(),
@@ -150,6 +153,7 @@ class HomeViewModelTest {
             buildTripStatusUseCase = BuildTripStatusUseCase(
                 nowMillis = { 1_781_976_630_000L },
             ),
+            buildStopApproachInfoUseCase = BuildStopApproachInfoUseCase(),
             getBusRouteConfigUseCase = GetBusRouteConfigUseCase(routeRepository),
             buildSafetyAlertUseCase = BuildSafetyAlertUseCase(),
             shouldNotifyAlertUseCase = ShouldNotifyAlertUseCase(),
@@ -192,6 +196,7 @@ class HomeViewModelTest {
             getLatestBusLocationUseCase = GetLatestBusLocationUseCase(locationRepository),
             observeLiveBusLocationUseCase = ObserveLiveBusLocationUseCase(FakeLiveTrackingClient()),
             buildTripStatusUseCase = BuildTripStatusUseCase(),
+            buildStopApproachInfoUseCase = BuildStopApproachInfoUseCase(),
             getBusRouteConfigUseCase = GetBusRouteConfigUseCase(routeRepository),
             buildSafetyAlertUseCase = BuildSafetyAlertUseCase(),
             shouldNotifyAlertUseCase = ShouldNotifyAlertUseCase(),
@@ -226,6 +231,7 @@ class HomeViewModelTest {
             getLatestBusLocationUseCase = GetLatestBusLocationUseCase(locationRepository),
             observeLiveBusLocationUseCase = ObserveLiveBusLocationUseCase(FakeLiveTrackingClient()),
             buildTripStatusUseCase = BuildTripStatusUseCase(),
+            buildStopApproachInfoUseCase = BuildStopApproachInfoUseCase(),
             getBusRouteConfigUseCase = GetBusRouteConfigUseCase(routeRepository),
             buildSafetyAlertUseCase = BuildSafetyAlertUseCase(),
             shouldNotifyAlertUseCase = ShouldNotifyAlertUseCase(),
@@ -279,6 +285,7 @@ class HomeViewModelTest {
             buildTripStatusUseCase = BuildTripStatusUseCase(
                 nowMillis = { 1_781_977_530_000L },
             ),
+            buildStopApproachInfoUseCase = BuildStopApproachInfoUseCase(),
             getBusRouteConfigUseCase = GetBusRouteConfigUseCase(routeRepository),
             buildSafetyAlertUseCase = BuildSafetyAlertUseCase(),
             shouldNotifyAlertUseCase = ShouldNotifyAlertUseCase(),
@@ -319,6 +326,7 @@ class HomeViewModelTest {
             getLatestBusLocationUseCase = GetLatestBusLocationUseCase(locationRepository),
             observeLiveBusLocationUseCase = ObserveLiveBusLocationUseCase(liveTrackingClient),
             buildTripStatusUseCase = BuildTripStatusUseCase(),
+            buildStopApproachInfoUseCase = BuildStopApproachInfoUseCase(),
             getBusRouteConfigUseCase = GetBusRouteConfigUseCase(routeRepository),
             buildSafetyAlertUseCase = BuildSafetyAlertUseCase(),
             shouldNotifyAlertUseCase = ShouldNotifyAlertUseCase(),
@@ -352,6 +360,7 @@ class HomeViewModelTest {
             getLatestBusLocationUseCase = GetLatestBusLocationUseCase(locationRepository),
             observeLiveBusLocationUseCase = ObserveLiveBusLocationUseCase(FakeLiveTrackingClient()),
             buildTripStatusUseCase = BuildTripStatusUseCase(),
+            buildStopApproachInfoUseCase = BuildStopApproachInfoUseCase(),
             getBusRouteConfigUseCase = GetBusRouteConfigUseCase(routeRepository),
             buildSafetyAlertUseCase = BuildSafetyAlertUseCase(),
             shouldNotifyAlertUseCase = ShouldNotifyAlertUseCase(),
@@ -365,6 +374,36 @@ class HomeViewModelTest {
 
         assertFalse(viewModel.uiState.value.isTrackingActive)
         assertEquals(0, locationRepository.requestCount)
+    }
+
+    @Test
+    fun `start requested before settings load begins tracking after configuration arrives`() = runTest(testDispatcher) {
+        val repository = FakeSettingsRepository(
+            AppSettings(
+                apiBaseUrl = "https://indianservers.com/busapi",
+                selectedBusId = "BUS-001",
+            ),
+        )
+        val liveTrackingClient = FakeLiveTrackingClient()
+
+        val viewModel = HomeViewModel(
+            getAppSettingsUseCase = GetAppSettingsUseCase(repository),
+            getLatestBusLocationUseCase = GetLatestBusLocationUseCase(FakeBusLocationRepository()),
+            observeLiveBusLocationUseCase = ObserveLiveBusLocationUseCase(liveTrackingClient),
+            buildTripStatusUseCase = BuildTripStatusUseCase(),
+            buildStopApproachInfoUseCase = BuildStopApproachInfoUseCase(),
+            getBusRouteConfigUseCase = GetBusRouteConfigUseCase(FakeBusRouteRepository()),
+            buildSafetyAlertUseCase = BuildSafetyAlertUseCase(),
+            shouldNotifyAlertUseCase = ShouldNotifyAlertUseCase(),
+            observeNetworkStatusUseCase = ObserveNetworkStatusUseCase(FakeNetworkStatusProvider()),
+            alertNotifier = FakeAlertNotifier(),
+        )
+
+        viewModel.startForegroundTracking()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.isTrackingActive)
+        assertEquals(1, liveTrackingClient.observeCount)
     }
 
     @Test
@@ -411,6 +450,7 @@ class HomeViewModelTest {
             getLatestBusLocationUseCase = GetLatestBusLocationUseCase(locationRepository),
             observeLiveBusLocationUseCase = ObserveLiveBusLocationUseCase(FakeLiveTrackingClient()),
             buildTripStatusUseCase = BuildTripStatusUseCase(),
+            buildStopApproachInfoUseCase = BuildStopApproachInfoUseCase(),
             getBusRouteConfigUseCase = GetBusRouteConfigUseCase(routeRepository),
             buildSafetyAlertUseCase = BuildSafetyAlertUseCase(),
             shouldNotifyAlertUseCase = ShouldNotifyAlertUseCase(),

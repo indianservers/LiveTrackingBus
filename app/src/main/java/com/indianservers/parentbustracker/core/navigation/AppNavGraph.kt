@@ -20,6 +20,7 @@ import com.indianservers.parentbustracker.data.tracking.ServerFriendlyLiveTracki
 import com.indianservers.parentbustracker.data.tracking.SseLiveTrackingClient
 import com.indianservers.parentbustracker.data.tracking.WebSocketLiveTrackingClient
 import com.indianservers.parentbustracker.domain.usecase.BuildTripStatusUseCase
+import com.indianservers.parentbustracker.domain.usecase.BuildStopApproachInfoUseCase
 import com.indianservers.parentbustracker.domain.usecase.BuildSafetyAlertUseCase
 import com.indianservers.parentbustracker.domain.usecase.GetAppSettingsUseCase
 import com.indianservers.parentbustracker.domain.usecase.GetBusRouteConfigUseCase
@@ -58,6 +59,7 @@ fun AppNavGraph() {
     val getBusRouteConfigUseCase = remember { GetBusRouteConfigUseCase(busRouteRepository) }
     val observeLiveBusLocationUseCase = remember { ObserveLiveBusLocationUseCase(liveTrackingClient) }
     val buildTripStatusUseCase = remember { BuildTripStatusUseCase() }
+    val buildStopApproachInfoUseCase = remember { BuildStopApproachInfoUseCase() }
     val buildSafetyAlertUseCase = remember { BuildSafetyAlertUseCase() }
     val shouldNotifyAlertUseCase = remember { ShouldNotifyAlertUseCase() }
     val observeNetworkStatusUseCase = remember { ObserveNetworkStatusUseCase(networkMonitor) }
@@ -93,6 +95,7 @@ fun AppNavGraph() {
                         getLatestBusLocationUseCase = getLatestBusLocationUseCase,
                         observeLiveBusLocationUseCase = observeLiveBusLocationUseCase,
                         buildTripStatusUseCase = buildTripStatusUseCase,
+                        buildStopApproachInfoUseCase = buildStopApproachInfoUseCase,
                         getBusRouteConfigUseCase = getBusRouteConfigUseCase,
                         buildSafetyAlertUseCase = buildSafetyAlertUseCase,
                         shouldNotifyAlertUseCase = shouldNotifyAlertUseCase,

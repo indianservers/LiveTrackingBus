@@ -5,8 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.indianservers.parentbustracker.core.map.MapConstants
 import com.indianservers.parentbustracker.domain.alerts.AlertNotifier
 import com.indianservers.parentbustracker.domain.model.BusLocation
+import com.indianservers.parentbustracker.domain.model.BusRouteConfig
+import com.indianservers.parentbustracker.domain.model.EtaInfo
+import com.indianservers.parentbustracker.domain.model.StopApproachInfo
+import com.indianservers.parentbustracker.domain.model.StopApproachState
 import com.indianservers.parentbustracker.domain.tracking.LiveTrackingEvent
 import com.indianservers.parentbustracker.domain.usecase.BuildSafetyAlertUseCase
+import com.indianservers.parentbustracker.domain.usecase.BuildStopApproachInfoUseCase
 import com.indianservers.parentbustracker.domain.usecase.BuildTripStatusUseCase
 import com.indianservers.parentbustracker.domain.usecase.GetBusRouteConfigUseCase
 import com.indianservers.parentbustracker.domain.usecase.GetAppSettingsUseCase
@@ -27,6 +32,7 @@ class HomeViewModel(
     private val getLatestBusLocationUseCase: GetLatestBusLocationUseCase,
     private val observeLiveBusLocationUseCase: ObserveLiveBusLocationUseCase,
     private val buildTripStatusUseCase: BuildTripStatusUseCase,
+    private val buildStopApproachInfoUseCase: BuildStopApproachInfoUseCase,
     private val getBusRouteConfigUseCase: GetBusRouteConfigUseCase,
     private val buildSafetyAlertUseCase: BuildSafetyAlertUseCase,
     private val shouldNotifyAlertUseCase: ShouldNotifyAlertUseCase,
@@ -39,6 +45,7 @@ class HomeViewModel(
     private var routeConfigJob: Job? = null
     private val fetchMutex = Mutex()
     private var latestBusLocation: BusLocation? = null
+    private var startWhenConfigured = false
 
     init {
         alertNotifier.createChannel()
@@ -57,7 +64,17 @@ class HomeViewModel(
                 if (selectedBusChanged) {
                     latestBusLocation = null
                 }
-                _uiState.value = currentState.copy(
+                val nextRouteConfig = if (selectedBusChanged) {
+                    BusRouteConfig()
+                } else {
+                    currentState.routeConfig.copy(
+                        selectedStopId = settings.selectedStopId.ifBlank {
+                            currentState.routeConfig.selectedStopId
+                        },
+                    )
+                }
+                val nextLocation = if (selectedBusChanged) null else latestBusLocation
+                val nextState = currentState.copy(
                     apiBaseUrl = settings.apiBaseUrl,
                     selectedBusId = settings.selectedBusId,
                     selectedStopId = settings.selectedStopId,
@@ -80,21 +97,8 @@ class HomeViewModel(
                         currentState.markerStatusText
                     },
                     lastUpdatedAt = if (selectedBusChanged) null else currentState.lastUpdatedAt,
-                    routeConfig = if (selectedBusChanged) {
-                        com.indianservers.parentbustracker.domain.model.BusRouteConfig()
-                    } else {
-                        currentState.routeConfig.copy(
-                            selectedStopId = settings.selectedStopId.ifBlank {
-                                currentState.routeConfig.selectedStopId
-                            },
-                        )
-                    },
+                    routeConfig = nextRouteConfig,
                     routeConfigError = if (selectedBusChanged) null else currentState.routeConfigError,
-                    tripStatus = buildTripStatusUseCase(
-                        selectedBusId = settings.selectedBusId,
-                        location = if (selectedBusChanged) null else latestBusLocation,
-                        isTrackingActive = currentState.isTrackingActive,
-                    ),
                     isLoading = false,
                     errorMessage = if (settings.selectedBusId.isBlank()) {
                         "No bus selected. Please configure bus ID in settings."
@@ -108,7 +112,12 @@ class HomeViewModel(
                     } else {
                         currentState.trackingStatusText
                     },
+                ).withDerivedTrackingState(
+                    location = nextLocation,
+                    isTrackingActive = currentState.isTrackingActive,
+                    routeConfig = nextRouteConfig,
                 )
+                _uiState.value = nextState
                 updateSafetyAlert()
 
                 if (!settings.isConfigured) {
@@ -124,6 +133,11 @@ class HomeViewModel(
                         busId = settings.selectedBusId,
                         selectedStopId = settings.selectedStopId,
                     )
+                }
+
+                if (settings.isConfigured && startWhenConfigured && trackingJob?.isActive != true) {
+                    startWhenConfigured = false
+                    startForegroundTracking()
                 }
             }
         }
@@ -141,6 +155,11 @@ class HomeViewModel(
         val currentState = _uiState.value
 
         if (!currentState.isConfigured) {
+            if (currentState.isLoading) {
+                startWhenConfigured = true
+                return
+            }
+
             _uiState.value = currentState.copy(
                 errorMessage = "No bus selected. Please configure bus ID in settings.",
                 isTrackingActive = false,
@@ -149,17 +168,16 @@ class HomeViewModel(
         }
 
         if (trackingJob?.isActive == true) return
+        startWhenConfigured = false
 
         trackingJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 isTrackingActive = true,
                 errorMessage = null,
                 trackingStatusText = "Connecting to live tracking...",
-                tripStatus = buildTripStatusUseCase(
-                    selectedBusId = currentState.selectedBusId,
-                    location = latestBusLocation,
-                    isTrackingActive = true,
-                ),
+            ).withDerivedTrackingState(
+                location = latestBusLocation,
+                isTrackingActive = true,
             )
 
             observeLiveBusLocationUseCase(
@@ -174,6 +192,7 @@ class HomeViewModel(
     }
 
     fun stopForegroundTracking() {
+        startWhenConfigured = false
         trackingJob?.cancel()
         trackingJob = null
         observeLiveBusLocationUseCase.close()
@@ -181,16 +200,14 @@ class HomeViewModel(
             isTrackingActive = false,
             isRefreshingLocation = false,
             activeTransportMode = null,
-            tripStatus = buildTripStatusUseCase(
-                selectedBusId = _uiState.value.selectedBusId,
-                location = latestBusLocation,
-                isTrackingActive = false,
-            ),
             trackingStatusText = if (_uiState.value.isConfigured) {
                 "Live tracking paused."
             } else {
                 "Map ready. Configure a bus ID before refreshing location."
             },
+        ).withDerivedTrackingState(
+            location = latestBusLocation,
+            isTrackingActive = false,
         )
     }
 
@@ -234,6 +251,9 @@ class HomeViewModel(
                         routeConfig = routeConfig,
                         isRouteConfigLoading = false,
                         routeConfigError = null,
+                    ).withDerivedTrackingState(
+                        location = latestBusLocation,
+                        routeConfig = routeConfig,
                     )
                 },
                 onFailure = { throwable ->
@@ -289,6 +309,10 @@ class HomeViewModel(
         _uiState.value = latestLocation.fold(
             onSuccess = { location ->
                 latestBusLocation = location
+                val stopApproachInfo = buildStopApproachInfoUseCase(
+                    location = location,
+                    routeConfig = _uiState.value.routeConfig,
+                )
                 _uiState.value.copy(
                     mapLatitude = location.latitude,
                     mapLongitude = location.longitude,
@@ -300,15 +324,13 @@ class HomeViewModel(
                     } else {
                         "Latest location loaded."
                     },
-                    markerStatusText = location.status ?: "Latest location loaded",
+                    markerStatusText = markerStatusTextFor(location, stopApproachInfo),
                     lastUpdatedAt = location.lastUpdatedAt,
-                    tripStatus = buildTripStatusUseCase(
-                        selectedBusId = _uiState.value.selectedBusId,
-                        location = location,
-                        isTrackingActive = _uiState.value.isTrackingActive,
-                    ),
                     isRefreshingLocation = false,
                     errorMessage = null,
+                ).withDerivedTrackingState(
+                    location = location,
+                    isTrackingActive = _uiState.value.isTrackingActive,
                 )
             },
             onFailure = { throwable ->
@@ -336,12 +358,10 @@ class HomeViewModel(
                         transportMode = event.transportMode,
                         intervalSeconds = _uiState.value.trackingIntervalSeconds,
                     ),
-                    tripStatus = buildTripStatusUseCase(
-                        selectedBusId = _uiState.value.selectedBusId,
-                        location = latestBusLocation,
-                        isTrackingActive = true,
-                    ),
                     errorMessage = null,
+                ).withDerivedTrackingState(
+                    location = latestBusLocation,
+                    isTrackingActive = true,
                 )
                 updateSafetyAlert()
             }
@@ -349,6 +369,10 @@ class HomeViewModel(
             is LiveTrackingEvent.LocationUpdated -> {
                 val location = event.location
                 latestBusLocation = location
+                val stopApproachInfo = buildStopApproachInfoUseCase(
+                    location = location,
+                    routeConfig = _uiState.value.routeConfig,
+                )
                 _uiState.value = _uiState.value.copy(
                     mapLatitude = location.latitude,
                     mapLongitude = location.longitude,
@@ -358,15 +382,13 @@ class HomeViewModel(
                         transportMode = event.transportMode,
                         intervalSeconds = _uiState.value.trackingIntervalSeconds,
                     ),
-                    markerStatusText = location.status ?: "Latest location loaded",
+                    markerStatusText = markerStatusTextFor(location, stopApproachInfo),
                     lastUpdatedAt = location.lastUpdatedAt,
-                    tripStatus = buildTripStatusUseCase(
-                        selectedBusId = _uiState.value.selectedBusId,
-                        location = location,
-                        isTrackingActive = true,
-                    ),
                     isRefreshingLocation = false,
                     errorMessage = null,
+                ).withDerivedTrackingState(
+                    location = location,
+                    isTrackingActive = true,
                 )
                 updateSafetyAlert()
             }
@@ -383,11 +405,9 @@ class HomeViewModel(
                         )
                     },
                     errorMessage = event.message,
-                    tripStatus = buildTripStatusUseCase(
-                        selectedBusId = _uiState.value.selectedBusId,
-                        location = latestBusLocation,
-                        isTrackingActive = _uiState.value.isTrackingActive,
-                    ),
+                ).withDerivedTrackingState(
+                    location = latestBusLocation,
+                    isTrackingActive = _uiState.value.isTrackingActive,
                 )
                 updateSafetyAlert()
             }
@@ -400,11 +420,9 @@ class HomeViewModel(
                     } else {
                         "Live tracking paused."
                     },
-                    tripStatus = buildTripStatusUseCase(
-                        selectedBusId = _uiState.value.selectedBusId,
-                        location = latestBusLocation,
-                        isTrackingActive = event.canFallback,
-                    ),
+                ).withDerivedTrackingState(
+                    location = latestBusLocation,
+                    isTrackingActive = event.canFallback,
                 )
                 updateSafetyAlert()
             }
@@ -419,6 +437,7 @@ class HomeViewModel(
                 isNetworkAvailable = state.isNetworkAvailable,
                 routeConfigError = state.routeConfigError,
                 selectedBusId = state.selectedBusId,
+                stopApproachInfo = state.stopApproachInfo,
             )
         } else {
             null
@@ -444,5 +463,64 @@ class HomeViewModel(
                 "Live tracking active via polling every $intervalSeconds seconds."
             null -> "Live tracking active."
         }
+    }
+
+    private fun HomeUiState.withDerivedTrackingState(
+        location: BusLocation?,
+        isTrackingActive: Boolean = this.isTrackingActive,
+        routeConfig: BusRouteConfig = this.routeConfig,
+    ): HomeUiState {
+        val stopApproachInfo = buildStopApproachInfoUseCase(
+            location = location,
+            routeConfig = routeConfig,
+        )
+        return copy(
+            routeConfig = routeConfig,
+            stopApproachInfo = stopApproachInfo,
+            markerStatusText = if (location != null) {
+                markerStatusTextFor(location, stopApproachInfo)
+            } else {
+                markerStatusText
+            },
+            tripStatus = buildTripStatusUseCase(
+                selectedBusId = selectedBusId,
+                location = location,
+                isTrackingActive = isTrackingActive,
+                etaInfo = etaInfoFor(stopApproachInfo),
+            ),
+        )
+    }
+
+    private fun etaInfoFor(stopApproachInfo: StopApproachInfo): EtaInfo {
+        return when (stopApproachInfo.state) {
+            StopApproachState.EN_ROUTE,
+            StopApproachState.APPROACHING,
+            StopApproachState.NEAR_STOP,
+            StopApproachState.ARRIVED -> EtaInfo.Available(
+                text = listOf(
+                    stopApproachInfo.statusText,
+                    stopApproachInfo.distanceText,
+                    stopApproachInfo.etaText,
+                ).joinToString(separator = "\n"),
+            )
+            StopApproachState.NOT_CONFIGURED,
+            StopApproachState.UNAVAILABLE -> EtaInfo.Unavailable
+        }
+    }
+
+    private fun markerStatusTextFor(
+        location: BusLocation,
+        stopApproachInfo: StopApproachInfo,
+    ): String {
+        return listOfNotNull(
+            location.status ?: "Latest location loaded",
+            stopApproachInfo.takeIf {
+                it.state == StopApproachState.APPROACHING ||
+                    it.state == StopApproachState.NEAR_STOP ||
+                    it.state == StopApproachState.ARRIVED
+            }?.let {
+                "${it.statusText}\n${it.distanceText}\n${it.etaText}"
+            },
+        ).joinToString(separator = "\n")
     }
 }

@@ -3,6 +3,8 @@ package com.indianservers.parentbustracker.domain.usecase
 import com.indianservers.parentbustracker.domain.model.BusMovementState
 import com.indianservers.parentbustracker.domain.model.LocationFreshness
 import com.indianservers.parentbustracker.domain.model.SafetyAlertType
+import com.indianservers.parentbustracker.domain.model.StopApproachInfo
+import com.indianservers.parentbustracker.domain.model.StopApproachState
 import com.indianservers.parentbustracker.domain.model.TrackingConnectionState
 import com.indianservers.parentbustracker.domain.model.TripStatus
 import org.junit.Assert.assertEquals
@@ -66,5 +68,31 @@ class BuildSafetyAlertUseCaseTest {
         )
 
         assertNull(alert)
+    }
+
+    @Test
+    fun `near selected stop creates near stop alert`() {
+        val alert = useCase(
+            tripStatus = TripStatus(
+                busId = "BUS-001",
+                connectionState = TrackingConnectionState.CONNECTED,
+                freshness = LocationFreshness.FRESH,
+            ),
+            isNetworkAvailable = true,
+            routeConfigError = null,
+            selectedBusId = "BUS-001",
+            stopApproachInfo = StopApproachInfo(
+                state = StopApproachState.NEAR_STOP,
+                selectedStopId = "STOP-1",
+                selectedStopName = "School Gate",
+                distanceMeters = 120.0,
+                approxEtaMinutes = 1,
+                distanceText = "120 m from pickup stop",
+                etaText = "Approx ETA: 1 min",
+                statusText = "Bus is near School Gate",
+            ),
+        )
+
+        assertEquals(SafetyAlertType.NEAR_SELECTED_STOP, alert?.type)
     }
 }

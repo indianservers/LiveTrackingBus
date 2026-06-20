@@ -5,6 +5,8 @@ import com.indianservers.parentbustracker.domain.model.LocationFreshness
 import com.indianservers.parentbustracker.domain.model.SafetyAlert
 import com.indianservers.parentbustracker.domain.model.SafetyAlertSeverity
 import com.indianservers.parentbustracker.domain.model.SafetyAlertType
+import com.indianservers.parentbustracker.domain.model.StopApproachInfo
+import com.indianservers.parentbustracker.domain.model.StopApproachState
 import com.indianservers.parentbustracker.domain.model.TrackingConnectionState
 import com.indianservers.parentbustracker.domain.model.TripStatus
 
@@ -14,6 +16,7 @@ class BuildSafetyAlertUseCase {
         isNetworkAvailable: Boolean,
         routeConfigError: String?,
         selectedBusId: String,
+        stopApproachInfo: StopApproachInfo = StopApproachInfo(),
     ): SafetyAlert? {
         if (selectedBusId.isBlank()) return null
 
@@ -49,6 +52,28 @@ class BuildSafetyAlertUseCase {
                 type = SafetyAlertType.LOCATION_STALE,
                 title = "Bus location is stale",
                 message = "${tripStatus.lastUpdatedText}. The bus marker may be outdated.",
+                severity = SafetyAlertSeverity.WARNING,
+            )
+        }
+
+        if (stopApproachInfo.state == StopApproachState.ARRIVED) {
+            return SafetyAlert(
+                type = SafetyAlertType.NEAR_SELECTED_STOP,
+                title = "Bus arrived at pickup stop",
+                message = "${stopApproachInfo.selectedStopName ?: "Selected stop"} is very close to the bus marker.",
+                severity = SafetyAlertSeverity.CRITICAL,
+            )
+        }
+
+        if (stopApproachInfo.state == StopApproachState.NEAR_STOP) {
+            return SafetyAlert(
+                type = SafetyAlertType.NEAR_SELECTED_STOP,
+                title = "Bus is near pickup stop",
+                message = listOf(
+                    stopApproachInfo.statusText,
+                    stopApproachInfo.distanceText,
+                    stopApproachInfo.etaText,
+                ).joinToString(separator = ". "),
                 severity = SafetyAlertSeverity.WARNING,
             )
         }

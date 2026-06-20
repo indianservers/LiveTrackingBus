@@ -3,6 +3,7 @@ package com.indianservers.parentbustracker.domain.usecase
 import com.indianservers.parentbustracker.core.tracking.TripStatusConstants
 import com.indianservers.parentbustracker.domain.model.BusLocation
 import com.indianservers.parentbustracker.domain.model.BusMovementState
+import com.indianservers.parentbustracker.domain.model.EtaInfo
 import com.indianservers.parentbustracker.domain.model.LocationFreshness
 import com.indianservers.parentbustracker.domain.model.TrackingConnectionState
 import com.indianservers.parentbustracker.domain.model.TripStatus
@@ -18,6 +19,7 @@ class BuildTripStatusUseCase(
         selectedBusId: String,
         location: BusLocation?,
         isTrackingActive: Boolean,
+        etaInfo: EtaInfo = EtaInfo.Unavailable,
     ): TripStatus {
         if (selectedBusId.isBlank()) {
             return TripStatus(
@@ -69,6 +71,7 @@ class BuildTripStatusUseCase(
             freshness = freshness,
             lastUpdatedAt = location.lastUpdatedAt,
             lastUpdatedText = lastUpdatedText,
+            eta = etaInfo,
             summary = "${movementState.label} - ${freshness.label}",
         )
     }

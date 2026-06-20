@@ -4,6 +4,7 @@ import com.indianservers.parentbustracker.core.map.MapConstants
 import com.indianservers.parentbustracker.core.tracking.TrackingConstants
 import com.indianservers.parentbustracker.domain.model.BusRouteConfig
 import com.indianservers.parentbustracker.domain.model.SafetyAlert
+import com.indianservers.parentbustracker.domain.model.StopApproachInfo
 import com.indianservers.parentbustracker.domain.model.TripStatus
 import com.indianservers.parentbustracker.domain.tracking.TrackingTransportMode
 
@@ -21,6 +22,7 @@ data class HomeUiState(
     val markerStatusText: String = "Waiting for live location update",
     val lastUpdatedAt: String? = null,
     val tripStatus: TripStatus = TripStatus(),
+    val stopApproachInfo: StopApproachInfo = StopApproachInfo(),
     val routeConfig: BusRouteConfig = BusRouteConfig(),
     val isRouteConfigLoading: Boolean = false,
     val routeConfigError: String? = null,

@@ -21,6 +21,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -34,6 +35,8 @@ import com.indianservers.parentbustracker.core.ui.theme.ParentBusTrackerTheme
 import com.indianservers.parentbustracker.domain.model.EtaInfo
 import com.indianservers.parentbustracker.domain.model.EtaPreview
 import com.indianservers.parentbustracker.domain.model.SafetyAlertSeverity
+import com.indianservers.parentbustracker.domain.model.StopApproachInfo
+import com.indianservers.parentbustracker.domain.model.StopApproachState
 import com.indianservers.parentbustracker.presentation.map.BusMapView
 
 @Composable
@@ -63,11 +66,22 @@ fun HomeScreen(
         }
     }
 
+    LaunchedEffect(uiState.isConfigured, uiState.selectedBusId) {
+        if (
+            uiState.isConfigured &&
+            lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        ) {
+            viewModel.startForegroundTracking()
+        }
+    }
+
     HomeContent(
         uiState = uiState,
         onOpenSettings = onOpenSettings,
         onRefreshLocation = viewModel::refreshLatestLocation,
         onRefreshRouteConfig = viewModel::refreshRouteConfig,
+        onStartTracking = viewModel::startForegroundTracking,
+        onStopTracking = viewModel::stopForegroundTracking,
     )
 }
 
@@ -77,6 +91,8 @@ fun HomeContent(
     onOpenSettings: () -> Unit,
     onRefreshLocation: () -> Unit,
     onRefreshRouteConfig: () -> Unit,
+    onStartTracking: () -> Unit,
+    onStopTracking: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -159,15 +175,17 @@ fun HomeContent(
                 "Connection: ${uiState.tripStatus.connectionState.label}",
                 "Bus state: ${uiState.tripStatus.movementState.label}",
                 "Location: ${uiState.tripStatus.freshness.label}",
+                "Pickup stop: ${uiState.stopApproachInfo.state.label}",
                 uiState.tripStatus.lastUpdatedText,
             ).joinToString(separator = "\n"),
         )
 
         InfoCard(
-            title = "ETA",
+            title = "Pickup Stop ETA",
             body = etaText(
                 tripEta = uiState.tripStatus.eta,
                 routeEta = uiState.routeConfig.etaPreview,
+                stopApproachInfo = uiState.stopApproachInfo,
             ),
         )
 
@@ -253,6 +271,22 @@ fun HomeContent(
                 }
                 Text(text = if (uiState.isRouteConfigLoading) "Loading Route..." else "Refresh Route Details")
             }
+            if (uiState.isTrackingActive) {
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onStopTracking,
+                ) {
+                    Text(text = "Stop Tracking")
+                }
+            } else {
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = uiState.isConfigured,
+                    onClick = onStartTracking,
+                ) {
+                    Text(text = "Start Live Tracking")
+                }
+            }
         }
     }
 }
@@ -305,14 +339,14 @@ private fun schoolStopsText(uiState: HomeUiState): String {
 private fun etaText(
     tripEta: EtaInfo,
     routeEta: EtaPreview,
+    stopApproachInfo: StopApproachInfo,
 ): String {
-    if (routeEta.isAvailable && !routeEta.etaText.isNullOrBlank()) {
-        return routeEta.etaText
-    }
-
-    return when (tripEta) {
-        is EtaInfo.Available -> tripEta.text
-        EtaInfo.Unavailable -> "ETA not available yet"
+    return when {
+        tripEta is EtaInfo.Available -> tripEta.text
+        routeEta.isAvailable && !routeEta.etaText.isNullOrBlank() -> routeEta.etaText
+        stopApproachInfo.state == StopApproachState.NOT_CONFIGURED -> "Select a pickup stop in Settings to show Approx ETA"
+        stopApproachInfo.state == StopApproachState.UNAVAILABLE -> stopApproachInfo.statusText
+        else -> "Approx ETA not available yet"
     }
 }
 
@@ -365,6 +399,8 @@ private fun HomeScreenConfiguredPreview() {
             onOpenSettings = {},
             onRefreshLocation = {},
             onRefreshRouteConfig = {},
+            onStartTracking = {},
+            onStopTracking = {},
         )
     }
 }
@@ -384,6 +420,8 @@ private fun HomeScreenNoBusPreview() {
             onOpenSettings = {},
             onRefreshLocation = {},
             onRefreshRouteConfig = {},
+            onStartTracking = {},
+            onStopTracking = {},
         )
     }
 }
